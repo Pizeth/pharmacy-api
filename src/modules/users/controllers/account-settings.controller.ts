@@ -111,7 +111,7 @@ export class AccountSettingsController {
       limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 },
     }),
   )
-  async uploadAvatar(
+  uploadAvatar(
     @Session() session: UserSession<Auth>,
     @UploadedFile(
       new ParseFilePipeBuilder()
