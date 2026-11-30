@@ -64,7 +64,7 @@ export class RolesService {
       );
     return user;
   }
-  private async readUserAssignment(db: Prisma.TransactionClient, id: number) {
+  private static async readUserAssignment(db: Prisma.TransactionClient, id: number) {
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new BadRequestException('Invalid user ID.');
     const row = await db.user.findFirst({
@@ -81,7 +81,7 @@ export class RolesService {
 
   async userAssignment(actorId: number, userId: number) {
     await this.actor(this.prisma, actorId);
-    const row = await this.readUserAssignment(this.prisma, userId);
+    const row = await RolesService.readUserAssignment(this.prisma, userId);
     return {
       roleId: row.roleId,
       version: row.objectVersionId,
@@ -89,7 +89,7 @@ export class RolesService {
     };
   }
 
-  async assignUserRole(
+  assignUserRole(
     actorId: number,
     userId: number,
     input: { roleId: number | null; version: number | null },
@@ -98,7 +98,7 @@ export class RolesService {
     return this.prisma.$transaction(async (db) => {
       await db.$executeRaw`SELECT pg_advisory_xact_lock(734620, 1)`;
       await this.actor(db, actorId);
-      const before = await this.readUserAssignment(db, userId);
+      const before = await RolesService.readUserAssignment(db, userId);
       if (actorId === userId || protectedRole(before.userRole?.name ?? ''))
         throw new ForbiddenException('This user role assignment is protected.');
       if (before.objectVersionId !== input.version)
