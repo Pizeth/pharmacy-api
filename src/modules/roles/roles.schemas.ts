@@ -41,6 +41,13 @@ export const roleUpdateSchema = roleInputSchema.extend({
 export const roleDeleteSchema = z
   .object({ version: z.number().int().positive() })
   .strict();
+export const userRoleAssignmentSchema = z
+  .object({
+    roleId: z.number().int().positive().max(2147483647).nullable(),
+    version: z.number().int().positive().max(2147483647).nullable(),
+  })
+  .strict();
+export type UserRoleAssignment = z.infer<typeof userRoleAssignmentSchema>;
 export type RoleInput = z.infer<typeof roleInputSchema>;
 export type RoleUpdate = z.infer<typeof roleUpdateSchema>;
 export const protectedRole = (name: string) =>

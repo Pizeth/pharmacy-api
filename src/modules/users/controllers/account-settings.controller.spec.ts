@@ -49,6 +49,31 @@ describe('AccountSettingsController', () => {
   const avatar = {} as Express.Multer.File;
   const image = 'https://example.test/avatars/photo';
 
+  it('rejects adding an initial avatar when the target already has an image', async () => {
+    findFirst.mockResolvedValue(null);
+    await expect(
+      controller.uploadInitialAvatar(session, 43, avatar),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 43,
+          image: null,
+          deletedAt: null,
+        }),
+      }),
+    );
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+
+  it('rejects initial uploads by a locked administrator', async () => {
+    findUnique.mockResolvedValue({ isLocked: true });
+    await expect(
+      controller.uploadInitialAvatar(session, 43, avatar),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+
   it('persists the uploaded avatar on the eligible session owner', async () => {
     findFirst.mockResolvedValue({ id: 42, image: null });
     uploadFile.mockResolvedValue({

@@ -64,6 +64,101 @@ export class RolesService {
       );
     return user;
   }
+  private async readUserAssignment(db: Prisma.TransactionClient, id: number) {
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new BadRequestException('Invalid user ID.');
+    const row = await db.user.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        roleId: true,
+        objectVersionId: true,
+        userRole: { select: { name: true } },
+      },
+    });
+    if (!row) throw new NotFoundException('User not found.');
+    return row;
+  }
+
+  async userAssignment(actorId: number, userId: number) {
+    await this.actor(this.prisma, actorId);
+    const row = await this.readUserAssignment(this.prisma, userId);
+    return {
+      roleId: row.roleId,
+      version: row.objectVersionId,
+      editable: actorId !== userId && !protectedRole(row.userRole?.name ?? ''),
+    };
+  }
+
+  async assignUserRole(
+    actorId: number,
+    userId: number,
+    input: { roleId: number | null; version: number | null },
+    ipAddress: string,
+  ) {
+    return this.prisma.$transaction(async (db) => {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(734620, 1)`;
+      await this.actor(db, actorId);
+      const before = await this.readUserAssignment(db, userId);
+      if (actorId === userId || protectedRole(before.userRole?.name ?? ''))
+        throw new ForbiddenException('This user role assignment is protected.');
+      if (before.objectVersionId !== input.version)
+        throw new ConflictException(
+          'The user role assignment changed. Reload before saving.',
+        );
+
+      if (before.roleId === input.roleId)
+        return {
+          roleId: before.roleId,
+          version: before.objectVersionId,
+          editable: true,
+        };
+
+      if (input.roleId !== null) {
+        const role = await db.role.findUnique({
+          where: { id: input.roleId },
+          select: { name: true, isEnabled: true },
+        });
+        if (!role?.isEnabled || protectedRole(role.name))
+          throw new BadRequestException(
+            'Choose an enabled, assignable application role.',
+          );
+      }
+
+      const version = (before.objectVersionId ?? 0) + 1;
+      const result = await db.user.updateMany({
+        where: {
+          id: userId,
+          deletedAt: null,
+          objectVersionId: input.version,
+          roleId: before.roleId,
+        },
+        data: {
+          roleId: input.roleId,
+          objectVersionId: version,
+          lastUpdatedBy: actorId,
+        },
+      });
+      if (result.count !== 1)
+        throw new ConflictException(
+          'The user role assignment changed. Reload before saving.',
+        );
+
+      await db.auditTrail.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE',
+          targetType: 'User',
+          targetId: String(userId),
+          description: 'Changed the application role assignment.',
+          ipAddress,
+          oldValues: { roleId: before.roleId, version: before.objectVersionId },
+          newValues: { roleId: input.roleId, version },
+        },
+      });
+      return { roleId: input.roleId, version, editable: true };
+    });
+  }
+
   private async read(db: Prisma.TransactionClient, id: number) {
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new BadRequestException('Invalid role ID.');
