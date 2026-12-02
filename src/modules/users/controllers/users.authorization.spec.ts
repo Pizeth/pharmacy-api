@@ -8,11 +8,15 @@ import { UsersService } from '../services/users.service';
 
 describe('Users admin route authorization', () => {
   let app: INestApplication;
-  let role: 'user' | 'admin' | undefined;
+  let role: 'user' | 'admin' | 'sys-admin' | undefined;
   const service = {
     create: jest.fn(),
-    getAdminDisplayRoles: jest.fn().mockResolvedValue([]),
-    getAdminDisplayDetail: jest.fn().mockResolvedValue(null),
+    getAdminDisplayRoles: jest
+      .fn<() => Promise<unknown[]>>()
+      .mockResolvedValue([]),
+    getAdminDisplayDetail: jest
+      .fn<(id: number) => Promise<null>>()
+      .mockResolvedValue(null),
   };
 
   beforeAll(async () => {
@@ -48,12 +52,15 @@ describe('Users admin route authorization', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('allows an admin to reach both display handlers', async () => {
-    role = 'admin';
-    const api = request(app.getHttpServer());
-    await api.get('/api/v1/users/admin-roles').expect(200);
-    await api.get('/api/v1/users/1/admin-detail').expect(200);
-    expect(service.getAdminDisplayRoles).toHaveBeenCalledTimes(1);
-    expect(service.getAdminDisplayDetail).toHaveBeenCalledWith(1);
-  });
+  it.each(['admin', 'sys-admin'] as const)(
+    'allows a %s to reach both display handlers',
+    async (adminRole) => {
+      role = adminRole;
+      const api = request(app.getHttpServer());
+      await api.get('/api/v1/users/admin-roles').expect(200);
+      await api.get('/api/v1/users/1/admin-detail').expect(200);
+      expect(service.getAdminDisplayRoles).toHaveBeenCalled();
+      expect(service.getAdminDisplayDetail).toHaveBeenCalledWith(1);
+    },
+  );
 });

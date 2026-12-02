@@ -81,7 +81,7 @@ export class UserController {
   // StandardSchemaValidationPipe validates/transforms it and Swagger reads the
   // same Standard Schema metadata.
   @Post()
-  @Roles(['admin'])
+  @Roles(['admin', 'sys-admin'])
   // Tell Swagger to expect a multipart/form-data request
   @ApiConsumes('multipart/form-data')
   @ApiCreatedResponse({
@@ -162,13 +162,13 @@ export class UserController {
   }
 
   @Get('admin-roles')
-  @Roles(['admin'])
+  @Roles(['admin', 'sys-admin'])
   async getAdminDisplayRoles() {
     return this.service.getAdminDisplayRoles();
   }
 
   @Get(':id/admin-detail')
-  @Roles(['admin'])
+  @Roles(['admin', 'sys-admin'])
   async getAdminDisplayDetail(@Param('id', ParseIntPipe) id: number) {
     return this.service.getAdminDisplayDetail(id);
   }
