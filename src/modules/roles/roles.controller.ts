@@ -25,6 +25,8 @@ import {
   roleDeleteSchema,
   type RoleInput,
   type RoleUpdate,
+  userRoleAssignmentSchema,
+  type UserRoleAssignment,
 } from './roles.schemas';
 @Controller({ path: 'roles', version: '1' })
 @UseGuards(AuthGuard)
@@ -40,6 +42,25 @@ export class RolesController {
   }
   @Get() list(@Session() session: UserSession<Auth>) {
     return this.service.list(this.user(session));
+  }
+  @Get('user-assignments/:userId') userAssignment(
+    @Session() session: UserSession<Auth>,
+    @Param('userId', ParseIntPipe) userId: number,
+  ) {
+    return this.service.userAssignment(this.user(session), userId);
+  }
+  @Patch('user-assignments/:userId') assignUserRole(
+    @Session() session: UserSession<Auth>,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body({ schema: userRoleAssignmentSchema }) input: UserRoleAssignment,
+    @Req() request: Request,
+  ) {
+    return this.service.assignUserRole(
+      this.user(session),
+      userId,
+      input,
+      request.ip ?? 'unknown',
+    );
   }
   @Get(':id') get(
     @Session() session: UserSession<Auth>,

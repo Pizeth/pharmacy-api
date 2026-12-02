@@ -11,6 +11,8 @@ import {
   NotFoundException,
   ParseFilePipeBuilder,
   Patch,
+  Param,
+  ParseIntPipe,
   Post,
   Session,
   UseGuards,
@@ -18,7 +20,11 @@ import {
   UploadedFile,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
-import { AuthGuard, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  UserHasPermission,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
@@ -105,7 +111,7 @@ export class AccountSettingsController {
       limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 },
     }),
   )
-  async uploadAvatar(
+  uploadAvatar(
     @Session() session: UserSession<Auth>,
     @UploadedFile(
       new ParseFilePipeBuilder()
@@ -114,10 +120,59 @@ export class AccountSettingsController {
     )
     file: Express.Multer.File,
   ) {
+    return this.storeAvatar(Number(session.user.id), file);
+  }
+
+  @Patch('admin/users/:userId/initial-avatar')
+  @UserHasPermission({ permission: { user: ['update'] } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseInterceptors(
+    FileInterceptor('avatar', {
+      limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 },
+    }),
+  )
+  async uploadInitialAvatar(
+    @Session() session: UserSession<Auth>,
+    @Param('userId', ParseIntPipe) id: number,
+    @UploadedFile(
+      new ParseFilePipeBuilder()
+        .addFileTypeValidator({ fileType: /^image\/(jpeg|png|webp)$/ })
+        .build(),
+    )
+    file: Express.Multer.File,
+  ) {
+    if (id < 1 || id > 2147483647)
+      throw new BadRequestException('Invalid user ID.');
+    const actor = await this.prisma.user.findUnique({
+      where: { id: Number(session.user.id), deletedAt: null },
+      select: {
+        isEnabled: true,
+        isActivated: true,
+        banned: true,
+        isLocked: true,
+      },
+    });
+    if (
+      !actor ||
+      actor.isEnabled === false ||
+      actor.isActivated === false ||
+      actor.banned ||
+      actor.isLocked
+    ) {
+      throw new ForbiddenException('An active administrator is required.');
+    }
+    return this.storeAvatar(id, file, true);
+  }
+
+  private async storeAvatar(
+    id: number,
+    file: Express.Multer.File,
+    initial = false,
+  ) {
     const where = {
-      id: Number(session.user.id),
+      id,
       deletedAt: null,
-      emailVerified: true,
+      ...(initial ? { image: null } : { emailVerified: true }),
       AND: [
         { OR: [{ isEnabled: true }, { isEnabled: null }] },
         { OR: [{ banned: false }, { banned: null }] },
@@ -128,7 +183,13 @@ export class AccountSettingsController {
       where,
       select: { id: true, image: true },
     });
-    if (!user) throw new ForbiddenException('A verified email is required.');
+    if (!user) {
+      if (initial)
+        throw new ConflictException(
+          'An initial avatar cannot be added to this account.',
+        );
+      throw new ForbiddenException('A verified email is required.');
+    }
 
     const key = `avatars/${user.id}/${randomUUID()}`;
     const uploaded = await this.files.uploadFile(file, key);

@@ -38,7 +38,15 @@ function setup(
 ) {
   const db = {
     $executeRaw: mock().mockResolvedValue(1),
-    user: { findUnique: mock().mockResolvedValue(actor) },
+    user: {
+      findUnique: mock().mockResolvedValue(actor),
+      findFirst: mock().mockResolvedValue({
+        roleId: null,
+        objectVersionId: 2,
+        userRole: null,
+      }),
+      updateMany: mock().mockResolvedValue({ count: 1 }),
+    },
     role: {
       findUnique: mock().mockResolvedValue(row()),
       findMany: mock().mockResolvedValue([row()]),
@@ -246,4 +254,33 @@ it('supports document management without advertising unenforced partial grants',
   expect(
     supportedPermission({ action: 'read', subject: 'TrackedDocument' }),
   ).toBe(false);
+});
+
+it('assigns the application role with a version check and actor audit', async () => {
+  const { service, db } = setup();
+  await expect(
+    service.assignUserRole(1, 42, { roleId: 5, version: 2 }, '127.0.0.1'),
+  ).resolves.toEqual({ roleId: 5, version: 3, editable: true });
+  expect(db.user.updateMany).toHaveBeenCalledWith({
+    where: { id: 42, deletedAt: null, objectVersionId: 2, roleId: null },
+    data: { roleId: 5, objectVersionId: 3, lastUpdatedBy: 1 },
+  });
+  expect(db.auditTrail.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      userId: 1,
+      targetId: '42',
+      newValues: { roleId: 5, version: 3 },
+    }),
+  });
+});
+it('rejects stale and self assignments before writing', async () => {
+  const { service, db } = setup();
+  await expect(
+    service.assignUserRole(1, 42, { roleId: 5, version: 1 }, ''),
+  ).rejects.toBeInstanceOf(ConflictException);
+  await expect(
+    service.assignUserRole(1, 1, { roleId: 5, version: 2 }, ''),
+  ).rejects.toBeInstanceOf(ForbiddenException);
+  expect(db.user.updateMany).not.toHaveBeenCalled();
+  expect(db.auditTrail.create).not.toHaveBeenCalled();
 });
