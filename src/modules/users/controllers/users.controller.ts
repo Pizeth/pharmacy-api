@@ -23,10 +23,9 @@ import type { CreateUserDto } from '../dto/create-user.dto';
 import { ValidateFile } from 'decorators/validate-upload.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Public } from 'decorators/public.decorator';
-import { AuthGuard, UserHasPermission } from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Roles, UserHasPermission } from '@thallesp/nestjs-better-auth';
 import { dataTableQuerySchema } from 'common/data-table';
 import type { DataTableQuery } from 'common/data-table';
-import { Roles } from 'decorators/roles.decorator';
 // import { PaginatedDataResult } from './types/types';
 @ApiTags('Users') // Swagger tag for grouping endpoints
 @Controller({ path: 'users', version: '1' })
