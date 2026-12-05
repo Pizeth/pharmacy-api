@@ -64,16 +64,25 @@ export class AdminNavigationController {
     const destinations: string[] = [];
     if (admin) {
       destinations.push('dashboard', 'socialProviders');
-      const access = await this.auth.api.userHasPermission({
-        headers: fromNodeHeaders(request.headers),
-        body: { userId: session.user.id, permissions: { user: ['list'] } },
-      });
-      if (access.success) destinations.push('users');
+      if (await this.canListUsers(session, request)) destinations.push('users');
     }
     if (canManageApplicationRoles(user)) destinations.push('roles');
     if (ability.can(AppAction.Read, AppSubject.TranslationKey))
       destinations.push('translations');
+    // Document tracking allows active users without an assigned application role.
     if (user.userRole?.isEnabled !== false) destinations.push('documents');
     return destinations;
+  }
+
+  private async canListUsers(session: UserSession<Auth>, request: Request) {
+    try {
+      const access = await this.auth.api.userHasPermission({
+        headers: fromNodeHeaders(request.headers),
+        body: { userId: session.user.id, permissions: { user: ['list'] } },
+      });
+      return access.success;
+    } catch {
+      return false;
+    }
   }
 }
