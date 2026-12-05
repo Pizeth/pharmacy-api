@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { canManageApplicationRoles } from 'modules/authorization/application-role-policy';
 import type { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'modules/prisma/services/prisma.service';
 import {
@@ -49,22 +50,16 @@ export class RolesService {
         userRole: { select: { name: true, isEnabled: true } },
       },
     });
-    if (
-      !user ||
-      user.banned ||
-      user.isEnabled === false ||
-      user.isLocked ||
-      user.isActivated === false ||
-      user.deletedAt ||
-      !user.userRole?.isEnabled ||
-      user.userRole.name !== 'SUPER_ADMIN'
-    )
+    if (!user || !canManageApplicationRoles(user))
       throw new ForbiddenException(
         'An active application super administrator is required to manage roles.',
       );
     return user;
   }
-  private static async readUserAssignment(db: Prisma.TransactionClient, id: number) {
+  private static async readUserAssignment(
+    db: Prisma.TransactionClient,
+    id: number,
+  ) {
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new BadRequestException('Invalid user ID.');
     const row = await db.user.findFirst({
