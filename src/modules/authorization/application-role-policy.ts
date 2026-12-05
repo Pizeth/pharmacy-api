@@ -3,7 +3,7 @@ type AuthorizationUser = {
   isEnabled: boolean | null;
   isLocked: boolean | null;
   isActivated: boolean | null;
-  deletedAt: Date | null;
+  deletedAt: Date | string | null;
   userRole: { name: string; isEnabled: boolean } | null;
 };
 
