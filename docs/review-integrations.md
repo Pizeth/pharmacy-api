@@ -15,7 +15,7 @@ Do not enable paid trials, AI credits or automatic formatter/fix commits during 
 
 ## Review policy
 
-CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars; request reviews manually when available. Batch development in draft PRs
+CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars. Request CodeRabbit and Qodex manually only after CI and all other applicable checks and reviews are green on the latest commit. The Stage 1 gate also applies to same-repository PRs targeting master that are marked ready for review when STAGED_PR_REVIEW is enabled. For fork PRs, verify CI and the other applicable checks and reviews on the latest commit. Batch fixes and recheck those results after each push. Before merging, confirm both CodeRabbit and Qodex reviewed the latest commit and resolve all valid findings. After each push, repeat the review process for the new commit. Batch development in draft PRs
 and request review after a coherent update; avoid repeated review requests during
 provider cooldowns. Backup findings are suggestions to verify, not permission to
 bypass CI or merge unresolved authorization concerns.
@@ -28,7 +28,7 @@ capacity limit. Check the provider's current settings before assuming a bot is
 manual-only. Record the verified trigger and first successful review after setup.
 
 PR-Agent requires a separately configured model-provider key. Use a repository
-Actions secret (recommended name `PR_AGENT_GEMINI_API_KEY`) and a supported model;
+Actions secret (`PR_REVIEW_OPENROUTER_KEY`) and a supported model;
 never commit or paste the key. A manual workflow must restrict callers to trusted
 maintainers, pin its action and runtime, and never execute PR code with secrets.
 BYOK removes the hosted-review quota, not the model provider's limits or costs.
@@ -56,9 +56,9 @@ upload can be added later with its own restricted secret.
 - Sourcery: automatic reviews require the sourcery-review label; manual @sourcery-ai review remains available. Summaries, review guides, tips and automatic approvals are disabled. Draft reviews remain off.
 - cubic: head-branch ignore glob ** skips automatic reviews while manual mentions remain available. Incremental automatic reviews and draft reviews are off, sensitivity is Medium, automatic fixes and approvals are off. Use @cubic-dev-ai review this pull request when a backup is needed.
 - LlamaPReview: installed on both repositories; opening/ready non-draft event behavior follows its hosted defaults. First completed review remains unverified.
-- PR-Agent: the secret name is verified in both repositories. The manual-review workflow uses a pinned container and Gemini 3.8 Flash. Live acceptance is tracked in the setup PRs.
+- PR-Agent: the secret name is verified in both repositories. The manual-review workflow uses a pinned container and the OpenRouter Free Models Router. Live acceptance is tracked in the setup PRs.
 
-## PR-Agent Gemini key setup
+## Historical PR-Agent Gemini key setup
 
 1. Create a dedicated Gemini API key in Google AI Studio: https://aistudio.google.com/api-keys
 2. In each repository, open Settings > Secrets and variables > Actions > New repository secret.
@@ -137,3 +137,27 @@ https://app.codacy.com/gh/Pizeth/pharmacy-api/dashboard ,
 https://app.deepsource.com/gh/Pizeth/pharmacy-client and
 https://app.deepsource.com/gh/Pizeth/pharmacy-api . These observations are dated
 8 November 2026; they are not evidence for an earlier calendar date.
+
+### Staged review workflow
+
+`Staged PR review` runs on same-repository, ready-for-review PRs targeting
+`master`. Robin uses a separate same-repository pull request workflow and reviews the diff with repository tools disabled. The final gate requires a successful Robin run and job on the latest commit. PR-Agent
+uses its existing pinned container in review-only mode. Both use the OpenRouter Free Models Router. The selected model can vary by request. If the free route is unavailable, the review can fail and the final gate stays closed. The label-triggered PR-Agent workflow uses the same free route.
+
+The final job waits for the stage-one jobs, Backend CI, DeepSource JavaScript and Docker, and Codacy.
+It verifies Codacy by check name and GitHub App ID. Only a successful result
+counts. It also checks outstanding
+change requests. After it passes, confirm the PR head is current and request each final reviewer once using its review comment command.
+If a service is delayed past the gate timeout, rerun the failed Stage 1 job.
+If a final reviewer left a changes-requested review on an earlier commit,
+a maintainer with dismissal permission must verify the findings are fixed
+on the latest commit and dismiss that stale review with a reason. Then rerun
+the Stage 1 gate on the latest commit, where applicable, before requesting
+final reviews again. Unresolved findings continue to block the request.
+
+Repository setup:
+
+1. Add the OpenRouter key as the Actions secret `PR_REVIEW_OPENROUTER_KEY`.
+   Both review jobs send PR diffs to OpenRouter.
+2. After this workflow is on `master`, set the Actions variable
+   `STAGED_PR_REVIEW` to `enabled` and validate on a same-repository PR.

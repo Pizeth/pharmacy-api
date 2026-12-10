@@ -1,0 +1,129 @@
+name: Staged PR review
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: staged-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-agent:
+    name: PR-Agent
+    if: >-
+      vars.STAGED_PR_REVIEW == 'enabled' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Review the diff with PR-Agent
+        uses: docker://pragent/pr-agent@sha256:b1ed6e8de56eb4d6e4169ee0d5c209bb5ed1ef071a01c0c042c64b80192a785c
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENROUTER__KEY: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
+          CONFIG.MODEL: openrouter/openrouter/free
+          CONFIG.CUSTOM_MODEL_MAX_TOKENS: '32000'
+          CONFIG.FALLBACK_MODELS: '[]'
+          CONFIG.AI_TIMEOUT: '300'
+          GITHUB_ACTION_CONFIG.PR_ACTIONS: '["opened","reopened","synchronize","ready_for_review"]'
+          GITHUB_ACTION_CONFIG.AUTO_REVIEW: 'true'
+          GITHUB_ACTION_CONFIG.AUTO_DESCRIBE: 'false'
+          GITHUB_ACTION_CONFIG.AUTO_IMPROVE: 'false'
+
+  final-review:
+    name: Stage 1 review gate
+    needs: [pr-agent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      checks: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Verify Stage 1 on the latest commit
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {number, head} = context.payload.pull_request;
+            const latestPR = () => github.rest.pulls.get({owner, repo, pull_number: number});
+            const isCurrent = ({data: pr}) =>
+              pr.state === 'open' && !pr.draft &&
+              pr.base.ref === 'master' && pr.head.sha === head.sha &&
+              pr.head.repo?.full_name === owner + '/' + repo;
+            const verifyCurrentPR = async () => {
+              if (!isCurrent(await latestPR())) {
+                throw new Error('The pull request changed or is no longer eligible for Stage 1.');
+              }
+            };
+            const latestByKey = (entries, key) => {
+              const latest = new Map();
+              for (const entry of entries) {
+                const id = key(entry);
+                if (!latest.has(id) || latest.get(id).id < entry.id) latest.set(id, entry);
+              }
+              return latest;
+            };
+            const listReviews = () => github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number});
+            const hasOutstandingChanges = reviews => [...latestByKey(
+              reviews.filter(review => ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)),
+              review => review.user?.login,
+            ).values()].some(review => review.state === 'CHANGES_REQUESTED');
+            const deadline = Date.now() + 10 * 60 * 1000;
+            let waiting = [];
+            while (Date.now() < deadline) {
+              await verifyCurrentPR();
+              const [checks, statuses, reviews, robin] = await Promise.all([
+                github.paginate(github.rest.checks.listForRef, {owner, repo, ref: head.sha, filter: 'latest'}),
+                github.paginate(github.rest.repos.listCommitStatusesForRef, {owner, repo, ref: head.sha}),
+                listReviews(),
+                github.rest.actions.listWorkflowRuns({owner, repo, workflow_id: 'robin-review.yml',
+                  event: 'pull_request', head_sha: head.sha, per_page: 20}),
+              ]);
+              const checkKey = check => check.app?.id + ':' + check.name;
+              const latestChecks = latestByKey(checks, checkKey);
+              const latestStatuses = latestByKey(statuses, status => status.context);
+              waiting = [
+                ...['DeepSource: JavaScript', 'DeepSource: Docker'].filter(name => latestStatuses.get(name)?.state !== 'success'),
+              ];
+              const robinRun = robin.data.workflow_runs.find(run =>
+                run.head_sha === head.sha && run.head_branch === head.ref &&
+                run.head_repository?.full_name === owner + '/' + repo);
+              const robinCheck = [...latestChecks.values()].find(check =>
+                check.name === 'Robin Review' && check.app?.slug === 'github-actions');
+              if (robinRun?.conclusion !== 'success' || robinCheck?.conclusion !== 'success') {
+                waiting.push('Robin Review');
+              }
+              const codacyName = 'Codacy Static Code Analysis';
+              if (latestChecks.get('56611:' + codacyName)?.conclusion !== 'success') waiting.push(codacyName);
+              const ci = [...latestChecks.values()].find(check =>
+                check.name === 'Typecheck, tests and build' && check.app?.slug === 'github-actions');
+              if (ci?.conclusion !== 'success') waiting.push('Typecheck, tests and build');
+              const isFinalReviewer = name => /coderabbit|qodex|qodo/i.test(name ?? '');
+              for (const check of latestChecks.values()) {
+                if (isFinalReviewer(check.app?.slug) || isFinalReviewer(check.name) ||
+                    (check.app?.slug === 'github-actions' && check.name === 'Stage 1 review gate')) continue;
+                if (!['success', 'neutral', 'skipped'].includes(check.conclusion)) waiting.push(check.name);
+              }
+              for (const status of latestStatuses.values()) {
+                if (!isFinalReviewer(status.context) && status.state !== 'success') waiting.push(status.context);
+              }
+              waiting = [...new Set(waiting)];
+              if (hasOutstandingChanges(reviews)) waiting.push('unresolved changes requested');
+              if (waiting.length === 0) break;
+              core.info('Waiting for ' + waiting.join(', '));
+              await new Promise(resolve => setTimeout(resolve, 20000));
+            }
+            if (waiting.length > 0) throw new Error('Final review gate did not pass: ' + waiting.join(', '));
+            await verifyCurrentPR();
+            core.info('Stage 1 passed. CodeRabbit and Qodex can now be requested manually.');
