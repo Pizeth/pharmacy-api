@@ -1,0 +1,154 @@
+name: Staged PR review
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: staged-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  REVIEW_MODEL: moonshotai/kimi-k2.6
+
+jobs:
+  robin:
+    name: Robin Review
+    if: >-
+      vars.STAGED_PR_REVIEW == 'enabled' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      - name: Review the diff with Robin
+        uses: antongulin/robin@a31f9735129fc4945d216aa6dd6b68a98209820af
+        with:
+          llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
+          llm-base-url: https://openrouter.ai/api/v1
+          model: ${{ env.REVIEW_MODEL }}
+          llm-temperature: '1'
+          agent-mode: 'off'
+          fail-on-high: 'true'
+          request-changes: 'false'
+          review-on-synchronize: 'true'
+
+  pr-agent:
+    name: PR-Agent
+    if: >-
+      vars.STAGED_PR_REVIEW == 'enabled' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Review the diff with PR-Agent
+        uses: docker://pragent/pr-agent@sha256:b1ed6e8de56eb4d6e4169ee0d5c209bb5ed1ef071a01c0c042c64b80192a785c
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENROUTER__KEY: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
+          CONFIG.MODEL: openrouter/moonshotai/kimi-k2.6
+          CONFIG.CUSTOM_MODEL_MAX_TOKENS: '32000'
+          CONFIG.FALLBACK_MODELS: '[]'
+          CONFIG.AI_TIMEOUT: '300'
+          GITHUB_ACTION_CONFIG.PR_ACTIONS: '["opened","reopened","synchronize","ready_for_review"]'
+          GITHUB_ACTION_CONFIG.AUTO_REVIEW: 'true'
+          GITHUB_ACTION_CONFIG.AUTO_DESCRIBE: 'false'
+          GITHUB_ACTION_CONFIG.AUTO_IMPROVE: 'false'
+
+  final-review:
+    name: Trigger final SaaS review
+    needs: [robin, pr-agent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      checks: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Wait for the latest commit to pass and request each final review once
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          FINAL_REVIEW_TOKEN: ${{ secrets.FINAL_REVIEW_COMMENT_TOKEN }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {number, head} = context.payload.pull_request;
+            const latestPR = () => github.rest.pulls.get({owner, repo, pull_number: number});
+            const isCurrent = ({data: pr}) =>
+              pr.state === 'open' && !pr.draft &&
+              pr.base.ref === 'master' && pr.head.sha === head.sha &&
+              pr.head.repo?.full_name === owner + '/' + repo;
+            if (!process.env.FINAL_REVIEW_TOKEN) {
+              throw new Error('Configure the FINAL_REVIEW_COMMENT_TOKEN Actions secret.');
+            }
+            const publisher = getOctokit(process.env.FINAL_REVIEW_TOKEN);
+            const latestByKey = (entries, key) => {
+              const latest = new Map();
+              for (const entry of entries) {
+                const id = key(entry);
+                if (!latest.has(id) || latest.get(id).id < entry.id) latest.set(id, entry);
+              }
+              return latest;
+            };
+            const deadline = Date.now() + 10 * 60 * 1000;
+            let waiting = [];
+            while (Date.now() < deadline) {
+              if (!isCurrent(await latestPR())) return;
+              const [checks, statuses, reviews] = await Promise.all([
+                github.paginate(github.rest.checks.listForRef, {owner, repo, ref: head.sha, filter: 'latest'}),
+                github.paginate(github.rest.repos.listCommitStatusesForRef, {owner, repo, ref: head.sha}),
+                github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number}),
+              ]);
+              const checkKey = check => check.app?.id + ':' + check.name;
+              const latestChecks = latestByKey(checks, checkKey);
+              const latestStatuses = latestByKey(statuses, status => status.context);
+              const outstandingChanges = [...latestByKey(
+                reviews.filter(review => ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)),
+                review => review.user?.login,
+              ).values()].some(review => review.state === 'CHANGES_REQUESTED');
+              waiting = [
+                ...['DeepSource: JavaScript', 'DeepSource: Docker'].filter(name => latestStatuses.get(name)?.state !== 'success'),
+              ];
+              const codacyName = 'Codacy Static Code Analysis';
+              if (latestChecks.get('56611:' + codacyName)?.conclusion !== 'success') waiting.push(codacyName);
+              const ci = [...latestChecks.values()].find(check =>
+                check.name === 'Typecheck, tests and build' && check.app?.slug === 'github-actions');
+              if (ci?.conclusion !== 'success') waiting.push('Typecheck, tests and build');
+              const isFinalReviewer = name => /coderabbit|qodex|qodo/i.test(name ?? '');
+              for (const check of latestChecks.values()) {
+                if (isFinalReviewer(check.app?.slug) || isFinalReviewer(check.name) ||
+                    (check.app?.slug === 'github-actions' && check.name === 'Trigger final SaaS review')) continue;
+                if (!['success', 'neutral', 'skipped'].includes(check.conclusion)) waiting.push(check.name);
+              }
+              for (const status of latestStatuses.values()) {
+                if (!isFinalReviewer(status.context) && status.state !== 'success') waiting.push(status.context);
+              }
+              waiting = [...new Set(waiting)];
+              if (outstandingChanges) waiting.push('unresolved changes requested');
+              if (waiting.length === 0) break;
+              core.info('Waiting for ' + waiting.join(', '));
+              await new Promise(resolve => setTimeout(resolve, 20000));
+            }
+            if (waiting.length > 0) throw new Error('Final review gate did not pass: ' + waiting.join(', '));
+            const comments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: number});
+            const {data: identity} = await publisher.rest.users.getAuthenticated();
+            for (const reviewer of ['coderabbitai', 'qodex-ai']) {
+              const marker = '<!-- final-review:' + head.sha + ':' + reviewer + ' -->';
+              if (comments.some(comment => comment.user?.id === identity.id && comment.body?.includes(marker))) continue;
+              if (!isCurrent(await latestPR())) return;
+              await publisher.rest.issues.createComment({
+                owner, repo, issue_number: number, body: '@' + reviewer + ' review\n\n' + marker,
+              });
+            }

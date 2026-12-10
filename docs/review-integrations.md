@@ -137,3 +137,27 @@ https://app.codacy.com/gh/Pizeth/pharmacy-api/dashboard ,
 https://app.deepsource.com/gh/Pizeth/pharmacy-client and
 https://app.deepsource.com/gh/Pizeth/pharmacy-api . These observations are dated
 8 November 2026; they are not evidence for an earlier calendar date.
+
+### Staged review workflow
+
+`Staged PR review` runs on same-repository, ready-for-review PRs targeting
+`master`. Robin reviews the diff with repository tools disabled. PR-Agent
+uses its existing pinned container in review-only mode. Both use
+`moonshotai/kimi-k2.6` through OpenRouter. This is a metered model. The existing
+label-triggered Gemini workflow remains available for manual PR-Agent reviews.
+
+The final job waits for the stage-one jobs, Backend CI, DeepSource JavaScript and Docker, and Codacy.
+It verifies Codacy by check name and GitHub App ID. Only a successful result
+counts. It also checks outstanding
+change requests and records a separate marker for each final bot and commit.
+If a service is delayed past the gate timeout, rerun the failed final job.
+
+Repository setup:
+
+1. Add the OpenRouter key as the Actions secret `PR_REVIEW_OPENROUTER_KEY`.
+   Both review jobs send PR diffs to OpenRouter.
+2. Set the Actions secret `FINAL_REVIEW_COMMENT_TOKEN` to a repository-scoped
+   fine-grained GitHub token with pull request write access. Its identity
+   must be permitted to invoke both reviewers.
+3. After this workflow is on `master`, set the Actions variable
+   `STAGED_PR_REVIEW` to `enabled` and validate on a same-repository PR.
