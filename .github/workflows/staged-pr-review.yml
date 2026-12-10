@@ -29,7 +29,7 @@ jobs:
       actions: read
     steps:
       - name: Review the diff with Robin
-        uses: antongulin/robin@a31f9735129fc4945d216aa6dd6b68a98209820af
+        uses: antongulin/robin@a31f9735129fc4945d216aa6dd6b68a98209820a
         with:
           llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
           llm-base-url: https://openrouter.ai/api/v1
