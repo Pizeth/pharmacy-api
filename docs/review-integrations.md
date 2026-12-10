@@ -15,7 +15,7 @@ Do not enable paid trials, AI credits or automatic formatter/fix commits during 
 
 ## Review policy
 
-CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars. Use the enabled staged workflow for covered PRs. Otherwise request CodeRabbit and Qodex manually after all other applicable checks and reviews pass on the latest commit. Wait for both reviews and resolve valid findings before merging. Batch development in draft PRs
+CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars. Request CodeRabbit and Qodex manually only after CI, all other applicable checks and reviews, and the Stage 1 gate when enabled are green on the latest commit. Batch fixes and recheck those results after each push. Wait for both reviews to finish and resolve valid findings before merging. Batch development in draft PRs
 and request review after a coherent update; avoid repeated review requests during
 provider cooldowns. Backup findings are suggestions to verify, not permission to
 bypass CI or merge unresolved authorization concerns.
@@ -147,15 +147,12 @@ uses its existing pinned container in review-only mode. Both use the OpenRouter 
 The final job waits for the stage-one jobs, Backend CI, DeepSource JavaScript and Docker, and Codacy.
 It verifies Codacy by check name and GitHub App ID. Only a successful result
 counts. It also checks outstanding
-change requests and records a separate marker for each final bot and commit.
+change requests. After it passes, confirm the PR head is current and request each final reviewer once using its review comment command.
 If a service is delayed past the gate timeout, rerun the failed final job.
 
 Repository setup:
 
 1. Add the OpenRouter key as the Actions secret `PR_REVIEW_OPENROUTER_KEY`.
    Both review jobs send PR diffs to OpenRouter.
-2. Set the Actions secret `FINAL_REVIEW_COMMENT_TOKEN` to a repository-scoped
-   fine-grained GitHub token with pull request write access. Its identity
-   must be permitted to invoke both reviewers.
-3. After this workflow is on `master`, set the Actions variable
+2. After this workflow is on `master`, set the Actions variable
    `STAGED_PR_REVIEW` to `enabled` and validate on a same-repository PR.

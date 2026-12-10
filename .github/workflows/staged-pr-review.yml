@@ -40,7 +40,7 @@ jobs:
           GITHUB_ACTION_CONFIG.AUTO_IMPROVE: 'false'
 
   final-review:
-    name: Trigger final SaaS review
+    name: Stage 1 review gate
     needs: [pr-agent]
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -50,10 +50,8 @@ jobs:
       pull-requests: read
       statuses: read
     steps:
-      - name: Wait for the latest commit to pass and request each final review once
+      - name: Verify Stage 1 on the latest commit
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
-        env:
-          FINAL_REVIEW_TOKEN: ${{ secrets.FINAL_REVIEW_COMMENT_TOKEN }}
         with:
           script: |
             const {owner, repo} = context.repo;
@@ -63,10 +61,6 @@ jobs:
               pr.state === 'open' && !pr.draft &&
               pr.base.ref === 'master' && pr.head.sha === head.sha &&
               pr.head.repo?.full_name === owner + '/' + repo;
-            if (!process.env.FINAL_REVIEW_TOKEN) {
-              throw new Error('Configure the FINAL_REVIEW_COMMENT_TOKEN Actions secret.');
-            }
-            const publisher = new github.constructor({auth: process.env.FINAL_REVIEW_TOKEN});
             const latestByKey = (entries, key) => {
               const latest = new Map();
               for (const entry of entries) {
@@ -113,7 +107,7 @@ jobs:
               const isFinalReviewer = name => /coderabbit|qodex|qodo/i.test(name ?? '');
               for (const check of latestChecks.values()) {
                 if (isFinalReviewer(check.app?.slug) || isFinalReviewer(check.name) ||
-                    (check.app?.slug === 'github-actions' && check.name === 'Trigger final SaaS review')) continue;
+                    (check.app?.slug === 'github-actions' && check.name === 'Stage 1 review gate')) continue;
                 if (!['success', 'neutral', 'skipped'].includes(check.conclusion)) waiting.push(check.name);
               }
               for (const status of latestStatuses.values()) {
@@ -126,17 +120,4 @@ jobs:
               await new Promise(resolve => setTimeout(resolve, 20000));
             }
             if (waiting.length > 0) throw new Error('Final review gate did not pass: ' + waiting.join(', '));
-            const comments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: number});
-            const {data: identity} = await publisher.rest.users.getAuthenticated();
-            for (const reviewer of ['coderabbitai', 'qodex-ai']) {
-              const marker = '<!-- final-review:' + head.sha + ':' + reviewer + ' -->';
-              if (comments.some(comment => comment.user?.id === identity.id && comment.body?.includes(marker))) continue;
-              if (!isCurrent(await latestPR())) return;
-              // GitHub does not make this review check and comment creation atomic.
-              if (hasOutstandingChanges(await listReviews())) {
-                throw new Error('Changes were requested before final review publication.');
-              }
-              await publisher.rest.issues.createComment({
-                owner, repo, issue_number: number, body: '@' + reviewer + ' review\n\n' + marker,
-              });
-            }
+            core.info('Stage 1 passed. CodeRabbit and Qodex can now be requested manually.');
