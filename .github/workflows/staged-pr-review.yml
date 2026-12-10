@@ -66,7 +66,7 @@ jobs:
             if (!process.env.FINAL_REVIEW_TOKEN) {
               throw new Error('Configure the FINAL_REVIEW_COMMENT_TOKEN Actions secret.');
             }
-            const publisher = getOctokit(process.env.FINAL_REVIEW_TOKEN);
+            const publisher = new github.constructor({auth: process.env.FINAL_REVIEW_TOKEN});
             const latestByKey = (entries, key) => {
               const latest = new Map();
               for (const entry of entries) {
@@ -75,6 +75,11 @@ jobs:
               }
               return latest;
             };
+            const listReviews = () => github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number});
+            const hasOutstandingChanges = reviews => [...latestByKey(
+              reviews.filter(review => ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)),
+              review => review.user?.login,
+            ).values()].some(review => review.state === 'CHANGES_REQUESTED');
             const deadline = Date.now() + 10 * 60 * 1000;
             let waiting = [];
             while (Date.now() < deadline) {
@@ -82,17 +87,13 @@ jobs:
               const [checks, statuses, reviews, robin] = await Promise.all([
                 github.paginate(github.rest.checks.listForRef, {owner, repo, ref: head.sha, filter: 'latest'}),
                 github.paginate(github.rest.repos.listCommitStatusesForRef, {owner, repo, ref: head.sha}),
-                github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number}),
+                listReviews(),
                 github.rest.actions.listWorkflowRuns({owner, repo, workflow_id: 'robin-review.yml',
                   event: 'pull_request', head_sha: head.sha, per_page: 20}),
               ]);
               const checkKey = check => check.app?.id + ':' + check.name;
               const latestChecks = latestByKey(checks, checkKey);
               const latestStatuses = latestByKey(statuses, status => status.context);
-              const outstandingChanges = [...latestByKey(
-                reviews.filter(review => ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)),
-                review => review.user?.login,
-              ).values()].some(review => review.state === 'CHANGES_REQUESTED');
               waiting = [
                 ...['DeepSource: JavaScript', 'DeepSource: Docker'].filter(name => latestStatuses.get(name)?.state !== 'success'),
               ];
@@ -119,7 +120,7 @@ jobs:
                 if (!isFinalReviewer(status.context) && status.state !== 'success') waiting.push(status.context);
               }
               waiting = [...new Set(waiting)];
-              if (outstandingChanges) waiting.push('unresolved changes requested');
+              if (hasOutstandingChanges(reviews)) waiting.push('unresolved changes requested');
               if (waiting.length === 0) break;
               core.info('Waiting for ' + waiting.join(', '));
               await new Promise(resolve => setTimeout(resolve, 20000));
@@ -131,6 +132,10 @@ jobs:
               const marker = '<!-- final-review:' + head.sha + ':' + reviewer + ' -->';
               if (comments.some(comment => comment.user?.id === identity.id && comment.body?.includes(marker))) continue;
               if (!isCurrent(await latestPR())) return;
+              // GitHub does not make this review check and comment creation atomic.
+              if (hasOutstandingChanges(await listReviews())) {
+                throw new Error('Changes were requested before final review publication.');
+              }
               await publisher.rest.issues.createComment({
                 owner, repo, issue_number: number, body: '@' + reviewer + ' review\n\n' + marker,
               });

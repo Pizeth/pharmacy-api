@@ -15,7 +15,7 @@ Do not enable paid trials, AI credits or automatic formatter/fix commits during 
 
 ## Review policy
 
-CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars; request reviews manually when available. Batch development in draft PRs
+CodeRabbit remains the primary reviewer. Its latest setup-PR comments state that automatic reviews are skipped for repositories with fewer than ten stars. Use the enabled staged workflow for covered PRs. Otherwise request CodeRabbit and Qodex manually after all other applicable checks and reviews pass on the latest commit. Wait for both reviews and resolve valid findings before merging. Batch development in draft PRs
 and request review after a coherent update; avoid repeated review requests during
 provider cooldowns. Backup findings are suggestions to verify, not permission to
 bypass CI or merge unresolved authorization concerns.
