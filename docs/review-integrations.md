@@ -28,7 +28,7 @@ capacity limit. Check the provider's current settings before assuming a bot is
 manual-only. Record the verified trigger and first successful review after setup.
 
 PR-Agent requires a separately configured model-provider key. Use a repository
-Actions secret (recommended name `PR_AGENT_GEMINI_API_KEY`) and a supported model;
+Actions secret (`PR_REVIEW_OPENROUTER_KEY`) and a supported model;
 never commit or paste the key. A manual workflow must restrict callers to trusted
 maintainers, pin its action and runtime, and never execute PR code with secrets.
 BYOK removes the hosted-review quota, not the model provider's limits or costs.
@@ -56,9 +56,9 @@ upload can be added later with its own restricted secret.
 - Sourcery: automatic reviews require the sourcery-review label; manual @sourcery-ai review remains available. Summaries, review guides, tips and automatic approvals are disabled. Draft reviews remain off.
 - cubic: head-branch ignore glob ** skips automatic reviews while manual mentions remain available. Incremental automatic reviews and draft reviews are off, sensitivity is Medium, automatic fixes and approvals are off. Use @cubic-dev-ai review this pull request when a backup is needed.
 - LlamaPReview: installed on both repositories; opening/ready non-draft event behavior follows its hosted defaults. First completed review remains unverified.
-- PR-Agent: the secret name is verified in both repositories. The manual-review workflow uses a pinned container and Gemini 3.8 Flash. Live acceptance is tracked in the setup PRs.
+- PR-Agent: the secret name is verified in both repositories. The manual-review workflow uses a pinned container and the OpenRouter Free Models Router. Live acceptance is tracked in the setup PRs.
 
-## PR-Agent Gemini key setup
+## Historical PR-Agent Gemini key setup
 
 1. Create a dedicated Gemini API key in Google AI Studio: https://aistudio.google.com/api-keys
 2. In each repository, open Settings > Secrets and variables > Actions > New repository secret.
@@ -142,9 +142,7 @@ https://app.deepsource.com/gh/Pizeth/pharmacy-api . These observations are dated
 
 `Staged PR review` runs on same-repository, ready-for-review PRs targeting
 `master`. Robin reviews the diff with repository tools disabled. PR-Agent
-uses its existing pinned container in review-only mode. Both use
-`moonshotai/kimi-k2.6` through OpenRouter. This is a metered model. The existing
-label-triggered Gemini workflow remains available for manual PR-Agent reviews.
+uses its existing pinned container in review-only mode. Both use the OpenRouter Free Models Router. The selected model can vary by request. If the free route is unavailable, the review can fail and the final gate stays closed. The label-triggered PR-Agent workflow uses the same free route.
 
 The final job waits for the stage-one jobs, Backend CI, DeepSource JavaScript and Docker, and Codacy.
 It verifies Codacy by check name and GitHub App ID. Only a successful result

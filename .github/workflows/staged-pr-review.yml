@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REVIEW_MODEL: moonshotai/kimi-k2.6
+  REVIEW_MODEL: openrouter/free
 
 jobs:
   robin:
@@ -34,7 +34,6 @@ jobs:
           llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
           llm-base-url: https://openrouter.ai/api/v1
           model: ${{ env.REVIEW_MODEL }}
-          llm-temperature: '1'
           agent-mode: 'off'
           fail-on-high: 'true'
           request-changes: 'false'
@@ -58,7 +57,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OPENROUTER__KEY: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
-          CONFIG.MODEL: openrouter/moonshotai/kimi-k2.6
+          CONFIG.MODEL: openrouter/openrouter/free
           CONFIG.CUSTOM_MODEL_MAX_TOKENS: '32000'
           CONFIG.FALLBACK_MODELS: '[]'
           CONFIG.AI_TIMEOUT: '300'

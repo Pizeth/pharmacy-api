@@ -28,22 +28,22 @@ jobs:
     steps:
       - name: Check model key is configured
         env:
-          HAS_MODEL_KEY: ${{ secrets.PR_AGENT_GEMINI_API_KEY != '' }}
+          HAS_MODEL_KEY: ${{ secrets.PR_REVIEW_OPENROUTER_KEY != '' }}
         run: |
           if [ "$HAS_MODEL_KEY" != 'true' ]; then
-            echo '::error::Add the PR_AGENT_GEMINI_API_KEY repository Actions secret.'
+            echo '::error::Add the PR_REVIEW_OPENROUTER_KEY repository Actions secret.'
             exit 1
           fi
 
       # Trusted base-branch workflow only. Never check out or execute PR code.
       # The reviewer reads the PR through GitHub's API.
       # Pin the runtime itself, not a wrapper that pulls a moving image tag.
-      - name: Review with Gemini
+      - name: Review with OpenRouter Free Models Router
         uses: docker://pragent/pr-agent@sha256:b1ed6e8de56eb4d6e4169ee0d5c209bb5ed1ef071a01c0c042c64b80192a785c
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.PR_AGENT_GEMINI_API_KEY }}
-          CONFIG.MODEL: gemini/gemini-3.8-flash
+          OPENROUTER__KEY: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
+          CONFIG.MODEL: openrouter/openrouter/free
           CONFIG.FALLBACK_MODELS: '[]'
           CONFIG.AI_TIMEOUT: '300'
           GITHUB_ACTION_CONFIG.PR_ACTIONS: '["labeled"]'
