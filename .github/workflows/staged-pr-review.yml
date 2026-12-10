@@ -61,6 +61,11 @@ jobs:
               pr.state === 'open' && !pr.draft &&
               pr.base.ref === 'master' && pr.head.sha === head.sha &&
               pr.head.repo?.full_name === owner + '/' + repo;
+            const verifyCurrentPR = async () => {
+              if (!isCurrent(await latestPR())) {
+                throw new Error('The pull request changed or is no longer eligible for Stage 1.');
+              }
+            };
             const latestByKey = (entries, key) => {
               const latest = new Map();
               for (const entry of entries) {
@@ -77,7 +82,7 @@ jobs:
             const deadline = Date.now() + 10 * 60 * 1000;
             let waiting = [];
             while (Date.now() < deadline) {
-              if (!isCurrent(await latestPR())) return;
+              await verifyCurrentPR();
               const [checks, statuses, reviews, robin] = await Promise.all([
                 github.paginate(github.rest.checks.listForRef, {owner, repo, ref: head.sha, filter: 'latest'}),
                 github.paginate(github.rest.repos.listCommitStatusesForRef, {owner, repo, ref: head.sha}),
@@ -120,4 +125,5 @@ jobs:
               await new Promise(resolve => setTimeout(resolve, 20000));
             }
             if (waiting.length > 0) throw new Error('Final review gate did not pass: ' + waiting.join(', '));
+            await verifyCurrentPR();
             core.info('Stage 1 passed. CodeRabbit and Qodex can now be requested manually.');
