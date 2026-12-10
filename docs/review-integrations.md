@@ -141,7 +141,7 @@ https://app.deepsource.com/gh/Pizeth/pharmacy-api . These observations are dated
 ### Staged review workflow
 
 `Staged PR review` runs on same-repository, ready-for-review PRs targeting
-`master`. Robin reviews the diff with repository tools disabled. PR-Agent
+`master`. Robin uses a separate same-repository pull request workflow and reviews the diff with repository tools disabled. The final gate requires a successful Robin run and job on the latest commit. PR-Agent
 uses its existing pinned container in review-only mode. Both use the OpenRouter Free Models Router. The selected model can vary by request. If the free route is unavailable, the review can fail and the final gate stays closed. The label-triggered PR-Agent workflow uses the same free route.
 
 The final job waits for the stage-one jobs, Backend CI, DeepSource JavaScript and Docker, and Codacy.

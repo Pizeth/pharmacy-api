@@ -11,34 +11,7 @@ concurrency:
   group: staged-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  REVIEW_MODEL: openrouter/free
-
 jobs:
-  robin:
-    name: Robin Review
-    if: >-
-      vars.STAGED_PR_REVIEW == 'enabled' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: read
-      pull-requests: write
-      actions: read
-    steps:
-      - name: Review the diff with Robin
-        uses: antongulin/robin@a31f9735129fc4945d216aa6dd6b68a98209820a
-        with:
-          llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
-          llm-base-url: https://openrouter.ai/api/v1
-          model: ${{ env.REVIEW_MODEL }}
-          agent-mode: 'off'
-          fail-on-high: 'true'
-          request-changes: 'false'
-          review-on-synchronize: 'true'
-
   pr-agent:
     name: PR-Agent
     if: >-
@@ -68,10 +41,11 @@ jobs:
 
   final-review:
     name: Trigger final SaaS review
-    needs: [robin, pr-agent]
+    needs: [pr-agent]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
+      actions: read
       checks: read
       pull-requests: read
       statuses: read
@@ -105,10 +79,12 @@ jobs:
             let waiting = [];
             while (Date.now() < deadline) {
               if (!isCurrent(await latestPR())) return;
-              const [checks, statuses, reviews] = await Promise.all([
+              const [checks, statuses, reviews, robin] = await Promise.all([
                 github.paginate(github.rest.checks.listForRef, {owner, repo, ref: head.sha, filter: 'latest'}),
                 github.paginate(github.rest.repos.listCommitStatusesForRef, {owner, repo, ref: head.sha}),
                 github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number}),
+                github.rest.actions.listWorkflowRuns({owner, repo, workflow_id: 'robin-review.yml',
+                  event: 'pull_request', head_sha: head.sha, per_page: 20}),
               ]);
               const checkKey = check => check.app?.id + ':' + check.name;
               const latestChecks = latestByKey(checks, checkKey);
@@ -120,6 +96,14 @@ jobs:
               waiting = [
                 ...['DeepSource: JavaScript', 'DeepSource: Docker'].filter(name => latestStatuses.get(name)?.state !== 'success'),
               ];
+              const robinRun = robin.data.workflow_runs.find(run =>
+                run.head_sha === head.sha && run.head_branch === head.ref &&
+                run.head_repository?.full_name === owner + '/' + repo);
+              const robinCheck = [...latestChecks.values()].find(check =>
+                check.name === 'Robin Review' && check.app?.slug === 'github-actions');
+              if (robinRun?.conclusion !== 'success' || robinCheck?.conclusion !== 'success') {
+                waiting.push('Robin Review');
+              }
               const codacyName = 'Codacy Static Code Analysis';
               if (latestChecks.get('56611:' + codacyName)?.conclusion !== 'success') waiting.push(codacyName);
               const ci = [...latestChecks.values()].find(check =>
