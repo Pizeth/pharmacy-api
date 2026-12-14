@@ -1,0 +1,37 @@
+name: Robin Review
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: robin-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  robin:
+    name: Robin Review
+    if: >-
+      vars.STAGED_PR_REVIEW == 'enabled' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      - name: Review the diff with Robin
+        uses: antongulin/robin@a31f9735129fc4945d216aa6dd6b68a98209820a
+        with:
+          llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
+          llm-base-url: https://openrouter.ai/api/v1
+          model: openrouter/free
+          agent-mode: 'off'
+          fail-on-high: 'true'
+          request-changes: 'false'
+          review-on-synchronize: 'true'

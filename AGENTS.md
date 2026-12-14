@@ -4,7 +4,7 @@
 
 - Develop on a `codex/` feature branch and open a pull request targeting `master`.
 - Never push feature changes directly to `master`; merging master deploys to Northflank.
-- Wait for CodeRabbit and CI, evaluate review findings, and resolve valid issues before merging.
+- Request CodeRabbit and Qodex manually only after CI and all other applicable checks and reviews are green on the latest commit. The Stage 1 gate also applies to same-repository PRs targeting master that are marked ready for review when STAGED_PR_REVIEW is enabled. For fork PRs, verify CI and the other applicable checks and reviews on the latest commit. Batch fixes and recheck those results after each push. Before merging, confirm both CodeRabbit and Qodex reviewed the latest commit and resolve all valid findings. After each push, repeat the review process for the new commit.
 - Do not bypass failing or pending checks. Merge only when the user has authorized it.
 - For frontend/backend contracts, document whether the API change has been deployed.
 
