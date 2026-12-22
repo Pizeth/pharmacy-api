@@ -22,11 +22,12 @@ export class AccountController {
   @Post('link-employee')
   async linkEmployee(
     @Session() session: UserSession<Auth>,
-    @Body() body: { officialId: string },
+    @Body() body: { officialId: string; activationCode: string },
   ) {
     return this.accountService.linkEmployeeId(
       Number(session.user.id),
       body.officialId,
+      body.activationCode,
     );
   }
 }

@@ -23,9 +23,17 @@ it('routes an officer claim using the authenticated user ID', async () => {
     await app.init();
     await request(app.getHttpServer())
       .post('/api/account/link-employee')
-      .send({ officialId: '0123456789', userId: 999 })
+      .send({
+        officialId: '0123456789',
+        activationCode: '0123456789abcdef0123456789abcdef',
+        userId: 999,
+      })
       .expect(201, { success: true });
-    expect(linkEmployeeId).toHaveBeenCalledWith(42, '0123456789');
+    expect(linkEmployeeId).toHaveBeenCalledWith(
+      42,
+      '0123456789',
+      '0123456789abcdef0123456789abcdef',
+    );
   } finally {
     await app.close();
   }

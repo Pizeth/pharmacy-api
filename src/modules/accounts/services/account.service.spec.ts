@@ -14,12 +14,14 @@ it('registers AccountService with Nest dependency injection', async () => {
 describe('officer ID verification', () => {
   const findUser = jest.fn<() => Promise<object | null>>();
   const findProfile = jest.fn<() => Promise<object | null>>();
+  const consumeCode = jest.fn<() => Promise<{ count: number }>>();
   const updateProfile = jest.fn<() => Promise<{ count: number }>>();
-  const updateUser = jest.fn<() => Promise<void>>();
+  const updateUser = jest.fn<() => Promise<{ count: number }>>();
   const transaction = jest.fn((work: (tx: object) => Promise<void>) =>
     work({
       profile: { updateMany: updateProfile },
-      user: { update: updateUser },
+      officerActivationCode: { deleteMany: consumeCode },
+      user: { updateMany: updateUser },
     }),
   );
   const service = new AccountService({
@@ -31,8 +33,10 @@ describe('officer ID verification', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    findProfile.mockResolvedValue({ userId: null });
+    findProfile.mockResolvedValue({ id: 1, userId: null });
+    consumeCode.mockResolvedValue({ count: 1 });
     updateProfile.mockResolvedValue({ count: 1 });
+    updateUser.mockResolvedValue({ count: 1 });
   });
 
   it.each([
@@ -42,9 +46,13 @@ describe('officer ID verification', () => {
     'requires a verified real email before a Telegram officer claim',
     async (email) => {
       findUser.mockResolvedValue({ ...telegramUser, ...email });
-      await expect(service.linkEmployeeId(42, '1234567890')).rejects.toThrow(
-        'Verify a valid email',
-      );
+      await expect(
+        service.linkEmployeeId(
+          42,
+          '1234567890',
+          '0123456789abcdef0123456789abcdef',
+        ),
+      ).rejects.toThrow('Verify a valid email');
       expect(findProfile).not.toHaveBeenCalled();
       expect(transaction).not.toHaveBeenCalled();
     },
@@ -57,12 +65,24 @@ describe('officer ID verification', () => {
       emailVerified: true,
     });
     await expect(
-      service.linkEmployeeId(42, '1234567890'),
+      service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      ),
     ).resolves.toMatchObject({ success: true });
-    expect(updateUser).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: { isLinked: true },
-    });
+    expect(updateUser.mock.calls[0]).toMatchObject([
+      {
+        where: {
+          id: 42,
+          isEnabled: true,
+          emailVerified: true,
+          email: 'officer@example.test',
+          deletedAt: null,
+        },
+        data: { isLinked: true },
+      },
+    ]);
   });
 
   it('rejects the claim if the profile is no longer available at write time', async () => {
@@ -72,9 +92,30 @@ describe('officer ID verification', () => {
       emailVerified: true,
     });
     updateProfile.mockResolvedValue({ count: 0 });
-    await expect(service.linkEmployeeId(42, '1234567890')).rejects.toThrow(
-      'already linked',
-    );
-    expect(updateUser).not.toHaveBeenCalled();
+    await expect(
+      service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      ),
+    ).rejects.toThrow('Invalid or expired activation code');
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops before claiming a profile when account eligibility changes', async () => {
+    findUser.mockResolvedValue({
+      ...telegramUser,
+      email: 'officer@example.test',
+      emailVerified: true,
+    });
+    updateUser.mockResolvedValue({ count: 0 });
+    await expect(
+      service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      ),
+    ).rejects.toThrow('Account eligibility changed');
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 });

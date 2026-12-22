@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError } from 'exceptions/app.exception';
 import { PrismaService } from 'modules/prisma/services/prisma.service';
@@ -8,7 +9,11 @@ import { isTelegramPlaceholderEmail } from '../../../lib/auth.telegram.js';
 export class AccountService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async linkEmployeeId(userId: number, officialId: string) {
+  async linkEmployeeId(
+    userId: number,
+    officialId: string,
+    activationCode: string,
+  ) {
     // 1. Validate format (10-digit number)
     if (typeof officialId !== 'string' || !/^\d{10}$/.test(officialId)) {
       throw new AppError(
@@ -54,7 +59,7 @@ export class AccountService {
     // 2. Find matching employee record
     const employee = await this.prisma.profile.findUnique({
       where: { officialId },
-      select: { userId: true },
+      select: { id: true, userId: true },
     });
 
     if (!employee) {
@@ -75,23 +80,70 @@ export class AccountService {
       );
     }
 
+    if (
+      typeof activationCode !== 'string' ||
+      !/^[a-fA-F0-9]{32}$/.test(activationCode)
+    ) {
+      throw new AppError(
+        'Invalid or expired activation code',
+        HttpStatus.FORBIDDEN,
+        'AccountService',
+      );
+    }
+    const activationCodeHash = createHash('sha256')
+      .update(activationCode.toLowerCase())
+      .digest('hex');
+
     // 4. Link employee record to this user, mark user as linked
     await this.prisma.$transaction(async (tx) => {
+      // Serialize claims for this account and roll back if the profile claim fails.
+      const account = await tx.user.updateMany({
+        where: {
+          id: userId,
+          deletedAt: null,
+          email: user.email,
+          emailVerified: true,
+          isEnabled: true,
+          AND: [
+            { OR: [{ banned: false }, { banned: null }] },
+            { OR: [{ isLocked: false }, { isLocked: null }] },
+            { OR: [{ isLinked: false }, { isLinked: null }] },
+          ],
+        },
+        data: { isLinked: true },
+      });
+      if (account.count !== 1) {
+        throw new AppError(
+          'Account eligibility changed. Refresh and try again.',
+          HttpStatus.FORBIDDEN,
+          'AccountService',
+        );
+      }
+      const code = await tx.officerActivationCode.deleteMany({
+        where: {
+          profileId: employee.id,
+          codeHash: activationCodeHash,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (code.count !== 1) {
+        throw new AppError(
+          'Invalid or expired activation code',
+          HttpStatus.FORBIDDEN,
+          'AccountService',
+        );
+      }
       const claim = await tx.profile.updateMany({
-        where: { officialId, OR: [{ userId: null }, { userId }] },
+        where: { officialId, userId: null },
         data: { userId },
       });
       if (claim.count !== 1) {
         throw new AppError(
-          'This ID is already linked to another account',
-          HttpStatus.CONFLICT,
+          'Invalid or expired activation code',
+          HttpStatus.FORBIDDEN,
           'AccountService',
         );
       }
-      await tx.user.update({
-        where: { id: userId },
-        data: { isLinked: true },
-      });
     });
 
     return {
