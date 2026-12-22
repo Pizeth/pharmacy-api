@@ -20,7 +20,7 @@ export class AccountController {
   constructor(private readonly accountService: AccountService) {}
 
   @Post('link-employee')
-  async linkEmployee(
+  linkEmployee(
     @Session() session: UserSession<Auth>,
     @Body() body: { officialId: string; activationCode: string },
   ) {
