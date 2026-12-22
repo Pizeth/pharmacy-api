@@ -58,6 +58,23 @@ describe('officer ID verification', () => {
     },
   );
 
+  it('returns a missing-profile error before starting the write transaction', async () => {
+    findUser.mockResolvedValue({
+      ...telegramUser,
+      email: 'officer@example.test',
+      emailVerified: true,
+    });
+    findProfile.mockResolvedValue(null);
+    await expect(
+      service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      ),
+    ).rejects.toThrow('No employee record found with this ID');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it('links an available officer profile for a verified Telegram user', async () => {
     findUser.mockResolvedValue({
       ...telegramUser,
