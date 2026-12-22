@@ -6,7 +6,7 @@ import { AccountsModule } from '../accounts.module';
 import { AccountService } from '../services/account.service';
 
 it('routes an officer claim using the authenticated user ID', async () => {
-  const linkEmployeeId = jest.fn(async () => ({ success: true }));
+  const linkEmployeeId = jest.fn(() => Promise.resolve({ success: true }));
   const module = await Test.createTestingModule({ imports: [AccountsModule] })
     .overrideProvider(AccountService)
     .useValue({ linkEmployeeId })
