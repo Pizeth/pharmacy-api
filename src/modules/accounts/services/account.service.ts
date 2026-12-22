@@ -139,8 +139,8 @@ export class AccountService {
       });
       if (claim.count !== 1) {
         throw new AppError(
-          'Invalid or expired activation code',
-          HttpStatus.FORBIDDEN,
+          'This officer profile is already linked',
+          HttpStatus.CONFLICT,
           'AccountService',
         );
       }

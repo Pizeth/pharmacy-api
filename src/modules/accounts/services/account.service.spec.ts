@@ -115,7 +115,7 @@ describe('officer ID verification', () => {
         '1234567890',
         '0123456789abcdef0123456789abcdef',
       ),
-    ).rejects.toThrow('Invalid or expired activation code');
+    ).rejects.toThrow('This officer profile is already linked');
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 
