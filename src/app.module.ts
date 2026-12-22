@@ -33,6 +33,7 @@ import { AppService } from 'app.service';
 import { HealthModule } from './modules/health/health.module';
 import { ImagesModule } from 'modules/images/image.module';
 import { ApiModule } from './modules/api/api.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
 import { ValidationModule } from './modules/validation/validation.module';
 import { TranslationModule } from 'modules/i18n/translation.module';
 // import { Prisma } from 'generated/prisma/client';
@@ -198,6 +199,7 @@ const i18nPath =
     ProfileModule,
     HealthModule,
     ApiModule,
+    AccountsModule,
     ValidationModule,
     TranslationModule,
     ResendModule,

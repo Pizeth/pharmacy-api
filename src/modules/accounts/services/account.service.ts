@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError } from 'exceptions/app.exception';
 import { PrismaService } from 'modules/prisma/services/prisma.service';
 import { isTelegramPlaceholderEmail } from '../../../lib/auth.telegram.js';
@@ -6,13 +6,11 @@ import { isTelegramPlaceholderEmail } from '../../../lib/auth.telegram.js';
 // account.service.ts
 @Injectable()
 export class AccountService {
-  private readonly logger = new Logger(AccountService.name);
-
   constructor(private readonly prisma: PrismaService) {}
 
   async linkEmployeeId(userId: number, officialId: string) {
     // 1. Validate format (10-digit number)
-    if (!/^\d{10}$/.test(officialId)) {
+    if (typeof officialId !== 'string' || !/^\d{10}$/.test(officialId)) {
       throw new AppError(
         'Official ID must be exactly 10 digits',
         HttpStatus.BAD_REQUEST,
@@ -23,14 +21,12 @@ export class AccountService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
       select: {
+        isEnabled: true,
+        banned: true,
+        isLocked: true,
         email: true,
         emailVerified: true,
         isLinked: true,
-        accounts: {
-          where: { providerId: 'telegram' },
-          select: { id: true },
-          take: 1,
-        },
       },
     });
     if (!user) {
@@ -40,11 +36,14 @@ export class AccountService {
         'AccountService',
       );
     }
-    if (
-      !user.isLinked &&
-      user.accounts.length > 0 &&
-      (!user.emailVerified || isTelegramPlaceholderEmail(user.email))
-    ) {
+    if (user.isEnabled === false || user.banned || user.isLocked) {
+      throw new AppError(
+        'Account unavailable',
+        HttpStatus.FORBIDDEN,
+        'AccountService',
+      );
+    }
+    if (!user.emailVerified || isTelegramPlaceholderEmail(user.email)) {
       throw new AppError(
         'Verify a valid email address before linking your officer ID.',
         HttpStatus.FORBIDDEN,
@@ -55,6 +54,7 @@ export class AccountService {
     // 2. Find matching employee record
     const employee = await this.prisma.profile.findUnique({
       where: { officialId },
+      select: { userId: true },
     });
 
     if (!employee) {
@@ -66,7 +66,8 @@ export class AccountService {
     }
 
     // 3. Ensure it's not already claimed by someone else
-    if (employee.userId && employee.userId !== userId) {
+    if (employee.userId === userId && user.isLinked) return { success: true };
+    if (user.isLinked || (employee.userId && employee.userId !== userId)) {
       throw new AppError(
         'This ID is already linked to another account',
         HttpStatus.CONFLICT,
@@ -95,7 +96,6 @@ export class AccountService {
 
     return {
       success: true,
-      employee,
     };
   }
 }

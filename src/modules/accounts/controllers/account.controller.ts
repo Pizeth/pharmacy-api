@@ -2,12 +2,15 @@ import {
   Body,
   Controller,
   Post,
-  Session,
   UseGuards,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
-import { AuthGuard, UserSession } from '@thallesp/nestjs-better-auth';
-import { Auth } from 'lib/auth';
+import {
+  AuthGuard,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
+import type { Auth } from 'lib/auth';
 import { AccountService } from '../services/account.service';
 
 // account.controller.ts (or wherever your custom auth-adjacent endpoints live)
