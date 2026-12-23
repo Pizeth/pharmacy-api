@@ -35,7 +35,7 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# dotenv environment variable files
+# Ignore local dotenv files containing credentials; keep the sanitized .env.example trackable.
 .env
 .env.development.local
 .env.test.local

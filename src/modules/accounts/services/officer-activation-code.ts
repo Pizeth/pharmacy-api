@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { PrismaClient } from '../../../generated/prisma/client';
+import { Prisma, type PrismaClient } from '../../../generated/prisma/client';
 
 /** Issue one expiring activation code through authorized database access. */
 export async function issueOfficerActivationCode(
@@ -16,10 +16,12 @@ export async function issueOfficerActivationCode(
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   await prisma.$transaction(async (tx) => {
-    // Lock the authoritative profile while issuing or replacing its code.
+    // Prisma.sql binds officialId as a query parameter; the row lock protects code issuance.
     const [profile] = await tx.$queryRaw<
       { id: number; userId: number | null }[]
-    >`SELECT id, user_id AS "userId" FROM profiles WHERE official_id = ${officialId} FOR UPDATE`;
+    >(
+      Prisma.sql`SELECT id, user_id AS "userId" FROM profiles WHERE official_id = ${officialId} FOR UPDATE`,
+    );
 
     if (!profile || profile.userId !== null) {
       throw new Error(

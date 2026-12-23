@@ -29,6 +29,9 @@ describe('officer activation code issuance', () => {
     expect(result.officialId).toBe(id);
     expect(result.code).toMatch(/^[a-f0-9]{32}$/);
     expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ values: [id] }),
+    );
     const codeHash = createHash('sha256').update(result.code).digest('hex');
     expect(upsert).toHaveBeenCalledWith({
       where: { profileId: 1 },
