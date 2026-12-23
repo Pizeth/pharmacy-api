@@ -9,7 +9,7 @@ NestJS and TypeScript backend for the [Pharmacy Client](https://github.com/Pizet
 
 ## Local development
 
-Use Node.js 22, npm, and a development PostgreSQL database. Set `DATABASE_URL` for Prisma, `BETTER_AUTH_SECRET` for session signing, `BETTER_AUTH_URL` to the API origin, and `FRONTEND_URL` to the permitted client origin. Configure any additional integrations required by the feature you are developing through your local environment or secret manager.
+Use Node.js 22, npm, and a development PostgreSQL database. Set `DATABASE_URL` for Prisma, `BETTER_AUTH_SECRET` for session signing, `BETTER_AUTH_URL` to the API origin, and `FRONTEND_URL` to the permitted client origin. Configure any additional integrations required by the feature you are developing through your local environment or secret manager. Razeth uses Infisical to supply environment-specific secrets locally and to synchronize the production Northflank environment. The root and development-local environment files are intentionally ignored by Git. Use the authorized Infisical project or local environment files to provide the required settings.
 
 ```sh
 npm ci

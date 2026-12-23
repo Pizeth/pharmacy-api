@@ -38,3 +38,28 @@ it('routes an officer claim using the authenticated user ID', async () => {
     await app.close();
   }
 });
+
+it('rejects an officer claim when the controller authentication guard denies access', async () => {
+  const linkEmployeeId = jest.fn();
+  const module = await Test.createTestingModule({ imports: [AccountsModule] })
+    .overrideProvider(AccountService)
+    .useValue({ linkEmployeeId })
+    .overrideGuard(AuthGuard)
+    .useValue({ canActivate: () => false })
+    .compile();
+  const app = module.createNestApplication();
+  app.setGlobalPrefix('api');
+  try {
+    await app.init();
+    await request(app.getHttpServer())
+      .post('/api/account/link-employee')
+      .send({
+        officialId: '0123456789',
+        activationCode: '0123456789abcdef0123456789abcdef',
+      })
+      .expect(403);
+    expect(linkEmployeeId).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});
