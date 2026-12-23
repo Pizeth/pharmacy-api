@@ -128,4 +128,3 @@ export class ConfigI18nLoader {
     };
   }
 }
-
