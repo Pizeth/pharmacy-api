@@ -31,7 +31,8 @@ jobs:
           llm-api-key: ${{ secrets.PR_REVIEW_OPENROUTER_KEY }}
           llm-base-url: https://openrouter.ai/api/v1
           model: openrouter/free
-          reasoning-effort: 'off'
+          reasoning-effort: 'low'
+          max-output-tokens: '24576'
           agent-mode: 'off'
           fail-on-high: 'true'
           request-changes: 'false'
