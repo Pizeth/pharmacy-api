@@ -71,6 +71,8 @@ export class AccountService {
     }
 
     // 3. Ensure it's not already claimed by someone else
+    // Read-only idempotent response for the authenticated account after its code was consumed.
+    // Any first-time claim below must consume a valid activation code before updating the profile.
     if (employee.userId === userId && user.isLinked) return { success: true };
     if (user.isLinked || (employee.userId && employee.userId !== userId)) {
       throw new AppError(
@@ -96,7 +98,7 @@ export class AccountService {
 
     // 4. Link employee record to this user, mark user as linked
     await this.prisma.$transaction(async (tx) => {
-      // Serialize claims for this account and roll back if the profile claim fails.
+      // Serialize claims by the authenticated user primary key. The email condition detects eligibility changes.
       const account = await tx.user.updateMany({
         where: {
           id: userId,

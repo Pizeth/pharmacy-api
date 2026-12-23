@@ -170,4 +170,23 @@ describe('officer ID verification', () => {
       expect(updateProfile).not.toHaveBeenCalled();
     },
   );
+
+  it('returns read-only success for the authenticated account after its one-time code was consumed', async () => {
+    findUser.mockResolvedValue({
+      ...telegramUser,
+      isLinked: true,
+      email: 'officer@example.test',
+      emailVerified: true,
+    });
+    findProfile.mockResolvedValue({ id: 1, userId: 42 });
+    await expect(
+      service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      ),
+    ).resolves.toEqual({ success: true });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(consumeCode).not.toHaveBeenCalled();
+  });
 });
