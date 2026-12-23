@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
+  Headers,
   Post,
   UseGuards,
   VERSION_NEUTRAL,
@@ -22,8 +24,15 @@ export class AccountController {
   @Post('link-employee')
   linkEmployee(
     @Session() session: UserSession<Auth>,
+    @Headers('origin') origin: string | undefined,
     @Body() body: { officialId: string; activationCode: string },
   ) {
+    const origins = (process.env.CORS_ORIGINS ?? 'http://localhost:8080')
+      .split(',')
+      .map((value) => value.trim());
+    if (!origin || !origins.includes(origin)) {
+      throw new ForbiddenException('Untrusted request origin.');
+    }
     return this.accountService.linkEmployeeId(
       Number(session.user.id),
       body.officialId,

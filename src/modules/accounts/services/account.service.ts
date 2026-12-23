@@ -113,6 +113,46 @@ export class AccountService {
         data: { isLinked: true },
       });
       if (account.count !== 1) {
+        const current = await tx.user.findUnique({
+          where: { id: userId, deletedAt: null },
+          select: {
+            email: true,
+            emailVerified: true,
+            isEnabled: true,
+            banned: true,
+            isLocked: true,
+            isLinked: true,
+          },
+        });
+        if (
+          !current ||
+          current.email !== user.email ||
+          !current.emailVerified ||
+          isTelegramPlaceholderEmail(current.email) ||
+          !current.isEnabled ||
+          current.banned ||
+          current.isLocked
+        ) {
+          throw new AppError(
+            'Account eligibility changed. Refresh and try again.',
+            HttpStatus.FORBIDDEN,
+            'AccountService',
+          );
+        }
+
+        const currentProfile = await tx.profile.findUnique({
+          where: { officialId },
+          select: { userId: true },
+        });
+        if (current.isLinked && currentProfile?.userId === userId) return;
+        if (current.isLinked || currentProfile?.userId != null) {
+          throw new AppError(
+            'This ID is already linked to another account',
+            HttpStatus.CONFLICT,
+            'AccountService',
+          );
+        }
+
         throw new AppError(
           'Account eligibility changed. Refresh and try again.',
           HttpStatus.FORBIDDEN,

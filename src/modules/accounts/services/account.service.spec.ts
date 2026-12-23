@@ -14,14 +14,16 @@ it('registers AccountService with Nest dependency injection', async () => {
 describe('officer ID verification', () => {
   const findUser = jest.fn<() => Promise<object | null>>();
   const findProfile = jest.fn<() => Promise<object | null>>();
+  const currentUser = jest.fn<() => Promise<object | null>>();
+  const currentProfile = jest.fn<() => Promise<object | null>>();
   const consumeCode = jest.fn<() => Promise<{ count: number }>>();
   const updateProfile = jest.fn<() => Promise<{ count: number }>>();
   const updateUser = jest.fn<() => Promise<{ count: number }>>();
   const transaction = jest.fn((work: (tx: object) => Promise<void>) =>
     work({
-      profile: { updateMany: updateProfile },
+      profile: { updateMany: updateProfile, findUnique: currentProfile },
       officerActivationCode: { deleteMany: consumeCode },
-      user: { updateMany: updateUser },
+      user: { updateMany: updateUser, findUnique: currentUser },
     }),
   );
   const service = new AccountService({
@@ -37,6 +39,8 @@ describe('officer ID verification', () => {
     consumeCode.mockResolvedValue({ count: 1 });
     updateProfile.mockResolvedValue({ count: 1 });
     updateUser.mockResolvedValue({ count: 1 });
+    currentUser.mockResolvedValue(null);
+    currentProfile.mockResolvedValue(null);
   });
 
   it.each([
@@ -135,4 +139,35 @@ describe('officer ID verification', () => {
     ).rejects.toThrow('Account eligibility changed');
     expect(updateProfile).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { userId: 42, expected: { success: true } },
+    { userId: 99, expected: null },
+  ])(
+    'rechecks a concurrent claim against profile owner $userId',
+    async ({ userId, expected }) => {
+      const user = {
+        ...telegramUser,
+        email: 'officer@example.test',
+        emailVerified: true,
+        isEnabled: true,
+      };
+      findUser.mockResolvedValue(user);
+      updateUser.mockResolvedValue({ count: 0 });
+      currentUser.mockResolvedValue({ ...user, isLinked: true });
+      currentProfile.mockResolvedValue({ userId });
+      const result = service.linkEmployeeId(
+        42,
+        '1234567890',
+        '0123456789abcdef0123456789abcdef',
+      );
+      if (expected) {
+        await expect(result).resolves.toEqual(expected);
+      } else {
+        await expect(result).rejects.toThrow('already linked');
+      }
+      expect(consumeCode).not.toHaveBeenCalled();
+      expect(updateProfile).not.toHaveBeenCalled();
+    },
+  );
 });
