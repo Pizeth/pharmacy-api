@@ -1,5 +1,11 @@
 # Backend development rules
 
+## Codex Scope & Token Discipline
+
+- Start searches in the directory the task concerns (e.g. `src/modules/<name>` or `prisma/`). Widen to `src/` only to trace callers or shared code; exclude `archive/`, `packageold/`, generated files and lockfiles from routine searches. Inspect specific excluded files when needed for dependency migrations, build failures or historical references.
+- Read relevant documentation when this file or the prompt points to it, or when needed to complete the task.
+- While iterating on runtime changes, run `npx tsc --noEmit` and targeted specs (`npm test -- --runInBand <spec-path>`). Run full `npm test` and `npm run build` and other required checks before shipping runtime changes. Repeat checks affected by later edits.
+
 ## Branches, review, and deployment
 
 - Develop on a `codex/` feature branch and open a pull request targeting `master`.

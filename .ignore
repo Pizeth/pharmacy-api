@@ -1,0 +1,6 @@
+# Routine search exclusions (read by ripgrep); Git and security are unaffected
+packageold/
+nest-cli-old.json
+package-lock.json
+*.tsbuildinfo
+.env*
