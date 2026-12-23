@@ -1875,7 +1875,7 @@ model DocumentAttachment {
 
 model OfficerActivationCode {
   profileId Int @id @map("profile_id")
-  codeHash String @map("code_hash") @db.VarChar(64)
+  codeHash String @unique @map("code_hash") @db.VarChar(64)
   expiresAt DateTime @map("expires_at")
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   @@map("officer_activation_codes")

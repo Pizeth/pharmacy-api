@@ -5,3 +5,5 @@ CREATE TABLE "officer_activation_codes" (
   "code_hash" VARCHAR(64) NOT NULL,
   "expires_at" TIMESTAMP(3) NOT NULL
 );
+
+CREATE UNIQUE INDEX "officer_activation_codes_code_hash_key" ON "officer_activation_codes"("code_hash");
