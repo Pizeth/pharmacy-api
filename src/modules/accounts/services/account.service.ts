@@ -169,6 +169,20 @@ export class AccountService {
         },
       });
       if (code.count !== 1) {
+        const currentProfile = await tx.profile.findUnique({
+          where: { officialId },
+          select: { userId: true },
+        });
+        if (
+          currentProfile?.userId != null &&
+          currentProfile.userId !== userId
+        ) {
+          throw new AppError(
+            'This ID is already linked to another account',
+            HttpStatus.CONFLICT,
+            'AccountService',
+          );
+        }
         throw new AppError(
           'Invalid or expired activation code',
           HttpStatus.FORBIDDEN,

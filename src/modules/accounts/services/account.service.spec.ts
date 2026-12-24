@@ -189,4 +189,29 @@ describe('officer ID verification', () => {
     expect(transaction).not.toHaveBeenCalled();
     expect(consumeCode).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { userId: 99, message: 'already linked to another account' },
+    { userId: null, message: 'Invalid or expired activation code' },
+  ])(
+    'rechecks profile ownership when code consumption matches no rows',
+    async ({ userId, message }) => {
+      findUser.mockResolvedValue({
+        ...telegramUser,
+        email: 'officer@example.test',
+        emailVerified: true,
+        isEnabled: true,
+      });
+      consumeCode.mockResolvedValue({ count: 0 });
+      currentProfile.mockResolvedValue({ userId });
+      await expect(
+        service.linkEmployeeId(
+          42,
+          '1234567890',
+          '0123456789abcdef0123456789abcdef',
+        ),
+      ).rejects.toThrow(message);
+      expect(updateProfile).not.toHaveBeenCalled();
+    },
+  );
 });
