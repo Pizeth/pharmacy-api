@@ -128,12 +128,3 @@ export class ConfigI18nLoader {
     };
   }
 }
-
-// R2_ACCOUNT_ID = '7fcff037e679e423265022c5b9f6be1c';
-// R2_ACCESS_KEY_ID = 'c9db1a71be7599cbc13eff8c2bf1a575';
-// R2_SECRET_ACCESS_KEY =
-//   '000608fea622e90f6d2a733bf7fa7ba094d321df7ec2f661ca8ddaab3122548c';
-// R2_BUCKET_NAME = 'piseth-chesda';
-// R2_PUBLIC_DOMAIN = 'https://pub-ce3376330760464f8be1e4a3b46318c0.r2.dev';
-// R2_EXPIRE_IN_SECONDS = '3600';
-// R2_PUBLIC_URL = '';

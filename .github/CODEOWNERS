@@ -1,0 +1,3 @@
+# Workflow and review-policy changes require a repository maintainer.
+/.github/workflows/ @Pizeth
+/.github/CODEOWNERS @Pizeth
